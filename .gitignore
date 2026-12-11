@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+/.pnp
+.pnp.js
+
+# Next.js build outputs
+.next/
+.next-test/
+out/
+
+# TypeScript incremental cache
+*.tsbuildinfo
+tsconfig.tsbuildinfo
+
+# Local PostgreSQL portable binaries & data
+.postgres/
+logfile
+*.log
+
+# Storage & Uploads
+storage/
+
+# Environment files (solo .env.example se versiona)
+.env
+.env.*
+!.env.example
+
+# Playwright & Testing
+test-results/
+playwright-report/
+blob-report/
+coverage/
+
+# Database dumps & archives
+*.sql
+*.dump
+docs/*.zip
+
+# Operating System Files
+.DS_Store
+Thumbs.db

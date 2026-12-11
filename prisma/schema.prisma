@@ -1,0 +1,690 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Modelo base para comprobación de salud
+model SystemHealth {
+  id        String   @id @default(cuid())
+  status    String   @default("ok")
+  checkedAt DateTime @default(now())
+}
+
+// Autenticación y Cuentas de Usuario (Better Auth)
+model User {
+  id            String       @id @default(cuid())
+  name          String
+  email         String       @unique
+  emailVerified Boolean      @default(false)
+  image         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  memberships   Membership[]
+  invitationsSent       Invitation[]           @relation("InvitationsSent")
+  invitationsAccepted   Invitation[]           @relation("InvitationsAccepted")
+  inventoryMovements    InventoryMovement[]
+  sales                 Sale[]
+  quotes                Quote[]
+  financialTransactions FinancialTransaction[]
+  aiSettings            UserAISettings?
+  aiConversations       AIConversation[]
+  aiInteractionLogs     AIInteractionLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Account {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId    String
+  providerId   String
+  password     String?   // Hash seguro con sal
+  accessToken  String?
+  refreshToken String?
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// Multiempresa y Membresías (HU-03)
+enum Role {
+  OWNER
+  ADMIN
+  SELLER
+  WAREHOUSE
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Company {
+  id                 String               @id @default(cuid())
+  name               String
+  slug               String               @unique
+  currency           String               @default("USD")
+  timezone           String               @default("America/Bogota")
+  taxRate            Float                @default(0.16)
+  logoUrl            String?
+  primaryColor       String               @default("#2563eb")
+  secondaryColor     String               @default("#4f46e5")
+  ticketFooter       String               @default("¡Gracias por su compra!")
+  maxSellerDiscount  Float                @default(10.0)
+  quoteValidityDays  Int                  @default(15)
+  isCatalogActive    Boolean              @default(true)
+  catalogMessage     String?
+  aiRealModeAllowed  Boolean              @default(false)
+  saleCounter        Int                  @default(0)
+  quoteCounter       Int                  @default(0)
+  orderCounter       Int                  @default(0)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  memberships        Membership[]
+  auditLogs          AuditLog[]
+  financialCategories FinancialCategory[]
+  invitations        Invitation[]
+  productCategories     ProductCategory[]
+  products              Product[]
+  inventoryMovements    InventoryMovement[]
+  customers             Customer[]
+  sales                 Sale[]
+  quotes                Quote[]
+  onlineOrders          OnlineOrder[]
+  payments              Payment[]
+  financialTransactions FinancialTransaction[]
+  aiConversations       AIConversation[]
+  aiInteractionLogs     AIInteractionLog[]
+}
+
+model Membership {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId String
+  company   Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role      Role             @default(SELLER)
+  status    MembershipStatus @default(ACTIVE)
+  jobTitle  String?
+  phone     String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([userId, companyId])
+}
+
+model FinancialCategory {
+  id           String                 @id @default(cuid())
+  companyId    String
+  company      Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name         String
+  type         String                 // INCOME | EXPENSE
+  nature       String                 @default("OPERATING") // OPERATING | INVENTORY_PURCHASE | OTHER
+  isSystem     Boolean                @default(false)
+  createdAt    DateTime               @default(now())
+  transactions FinancialTransaction[]
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+}
+
+model RateLimitRecord {
+  id      String   @id @default(cuid())
+  key     String   @unique
+  count   Int      @default(0)
+  resetAt DateTime
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+model Invitation {
+  id           String           @id @default(cuid())
+  companyId    String
+  company      Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  email        String
+  role         Role             @default(SELLER)
+  tokenHash    String           @unique
+  status       InvitationStatus @default(PENDING)
+  expiresAt    DateTime
+  invitedById  String
+  invitedBy    User             @relation("InvitationsSent", fields: [invitedById], references: [id], onDelete: Cascade)
+  acceptedById String?
+  acceptedBy   User?            @relation("InvitationsAccepted", fields: [acceptedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([companyId, email])
+}
+
+// Catálogo de Productos y Servicios (HU-06)
+enum ProductType {
+  PRODUCT
+  SERVICE
+}
+
+model ProductCategory {
+  id        String    @id @default(cuid())
+  companyId String
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  products  Product[]
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+}
+
+model Product {
+  id           String           @id @default(cuid())
+  companyId    String
+  company      Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  categoryId   String?
+  category     ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  type         ProductType      @default(PRODUCT)
+  name         String
+  sku          String
+  description  String?
+  price        Decimal          @db.Decimal(12, 2)
+  cost         Decimal          @default(0) @db.Decimal(12, 2)
+  taxRate      Float            @default(0.16)
+  trackStock   Boolean          @default(true)
+  currentStock Int              @default(0)
+  minStock     Int              @default(0)
+  imageUrl     String?
+  isPublished  Boolean          @default(true)
+  isActive     Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  movements       InventoryMovement[]
+  saleItems       SaleItem[]
+  quoteItems      QuoteItem[]
+  onlineOrderItems OnlineOrderItem[]
+
+  @@unique([companyId, sku])
+  @@index([companyId, isActive])
+  @@index([companyId, categoryId])
+}
+
+// Inventario y Kárdex Inmutable (HU-07)
+enum InventoryMovementType {
+  ENTRY
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  SALE
+  SALE_VOID
+}
+
+model InventoryMovement {
+  id             String                @id @default(cuid())
+  companyId      String
+  company        Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product               @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  type           InventoryMovementType
+  quantity       Int                   // Delta firmado: positivo para entradas/ajustes+, negativo para salidas/ajustes-
+  resultingStock Int                   // Stock exacto inmediatamente después del movimiento
+  unitCost       Decimal?              @db.Decimal(12, 2)
+  reason         String?
+  referenceType  String?               // ENTRY | ADJUSTMENT | SALE | SALE_VOID
+  referenceId    String?
+  createdAt      DateTime              @default(now())
+
+  @@index([companyId, productId, createdAt])
+  @@index([companyId, type, createdAt])
+}
+
+// Clientes e Historial Comercial (HU-08)
+model Customer {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  email     String?
+  phone     String?
+  taxId     String?
+  address      String?
+  notes        String?
+  source       String        @default("MANUAL") // MANUAL | ONLINE
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  sales        Sale[]
+  quotes       Quote[]
+  onlineOrders OnlineOrder[]
+
+  @@unique([companyId, email])
+  @@index([companyId, isActive])
+  @@index([companyId, name])
+}
+
+// Ventas, Pagos y Transacciones Financieras (HU-10)
+enum SaleChannel {
+  POS
+  QUOTE
+  ONLINE
+}
+
+enum SaleStatus {
+  CONFIRMED
+  VOIDED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+  STRIPE
+}
+
+enum FinancialTransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum FinancialTransactionOrigin {
+  SALE
+  SALE_VOID
+  MANUAL
+  ONLINE_ORDER
+}
+
+model Sale {
+  id                    String                 @id @default(cuid())
+  companyId             String
+  company               Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customerId            String?
+  customer              Customer?              @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  userId                String
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  saleNumber            String
+  channel               SaleChannel            @default(POS)
+  status                SaleStatus             @default(CONFIRMED)
+  idempotencyKey        String
+  subtotal              Decimal                @db.Decimal(12, 2)
+  discountTotal         Decimal                @default(0) @db.Decimal(12, 2)
+  globalDiscountType    String                 @default("PERCENT")
+  globalDiscountValue   Decimal                @default(0) @db.Decimal(12, 2)
+  taxBaseTotal          Decimal                @db.Decimal(12, 2)
+  taxTotal              Decimal                @db.Decimal(12, 2)
+  total                 Decimal                @db.Decimal(12, 2)
+  voidReason            String?
+  voidedAt              DateTime?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  items                 SaleItem[]
+  payments              Payment[]
+  financialTransactions FinancialTransaction[]
+  sourceQuote           Quote?
+  sourceOnlineOrder     OnlineOrder?
+
+  @@unique([companyId, saleNumber])
+  @@unique([companyId, idempotencyKey])
+  @@index([companyId, createdAt])
+  @@index([companyId, customerId])
+}
+
+model SaleItem {
+  id             String      @id @default(cuid())
+  saleId         String
+  sale           Sale        @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName    String
+  productSku     String
+  productType    ProductType @default(PRODUCT)
+  quantity       Int
+  unitPrice      Decimal     @db.Decimal(12, 2)
+  unitCost       Decimal     @db.Decimal(12, 2)
+  taxRate        Float
+  discountType   String      @default("PERCENT")
+  discountValue  Decimal     @default(0) @db.Decimal(12, 2)
+  discountAmount Decimal     @default(0) @db.Decimal(12, 2)
+  grossTotal     Decimal     @db.Decimal(12, 2)
+  netTotal       Decimal     @db.Decimal(12, 2)
+  taxBase        Decimal     @db.Decimal(12, 2)
+  taxAmount      Decimal     @db.Decimal(12, 2)
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  companyId      String
+  company        Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  saleId         String
+  sale           Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  method         PaymentMethod
+  amount         Decimal       @db.Decimal(12, 2)
+  amountReceived Decimal?      @db.Decimal(12, 2)
+  changeAmount   Decimal       @default(0) @db.Decimal(12, 2)
+  reference      String?
+  createdAt      DateTime      @default(now())
+
+  @@index([companyId, saleId])
+}
+
+model FinancialTransaction {
+  id          String                     @id @default(cuid())
+  companyId   String
+  company     Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  categoryId  String
+  category    FinancialCategory          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  saleId      String?
+  sale        Sale?                      @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  userId      String
+  user        User                       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  type        FinancialTransactionType
+  origin      FinancialTransactionOrigin @default(MANUAL)
+  amount      Decimal                    @db.Decimal(12, 2)
+  description String
+  occurredAt  DateTime                   @default(now())
+  createdAt   DateTime                   @default(now())
+
+  @@index([companyId, occurredAt])
+  @@index([companyId, type])
+  @@index([saleId])
+}
+
+// Cotizaciones Comerciales y Conversión a Venta (HU-12)
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  CONVERTED
+}
+
+model Quote {
+  id                  String      @id @default(cuid())
+  companyId           String
+  company             Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customerId          String
+  customer            Customer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  userId              String
+  user                User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  quoteNumber         String
+  status              QuoteStatus @default(DRAFT)
+  validUntil          DateTime
+  notes               String?
+  subtotal            Decimal     @db.Decimal(12, 2)
+  discountTotal       Decimal     @default(0) @db.Decimal(12, 2)
+  globalDiscountType  String      @default("PERCENT")
+  globalDiscountValue Decimal     @default(0) @db.Decimal(12, 2)
+  taxBaseTotal        Decimal     @db.Decimal(12, 2)
+  taxTotal            Decimal     @db.Decimal(12, 2)
+  total               Decimal     @db.Decimal(12, 2)
+  convertedSaleId     String?     @unique
+  convertedSale       Sale?       @relation(fields: [convertedSaleId], references: [id], onDelete: SetNull)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  items               QuoteItem[]
+
+  @@unique([companyId, quoteNumber])
+  @@index([companyId, createdAt])
+  @@index([companyId, customerId])
+  @@index([companyId, status])
+}
+
+model QuoteItem {
+  id             String      @id @default(cuid())
+  quoteId        String
+  quote          Quote       @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName    String
+  productSku     String
+  productType    ProductType @default(PRODUCT)
+  quantity       Int
+  unitPrice      Decimal     @db.Decimal(12, 2)
+  taxRate        Float
+  discountType   String      @default("PERCENT")
+  discountValue  Decimal     @default(0) @db.Decimal(12, 2)
+  discountAmount Decimal     @default(0) @db.Decimal(12, 2)
+  grossTotal     Decimal     @db.Decimal(12, 2)
+  netTotal       Decimal     @db.Decimal(12, 2)
+  taxBase        Decimal     @db.Decimal(12, 2)
+  taxAmount      Decimal     @db.Decimal(12, 2)
+
+  @@index([quoteId])
+  @@index([productId])
+}
+
+// Pedidos Online y Pagos Electrónicos (HU-16 y HU-17)
+enum OnlineOrderStatus {
+  RECEIVED
+  CONFIRMED
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum OnlineDeliveryType {
+  PICKUP
+  DELIVERY
+}
+
+enum OnlinePaymentMode {
+  ON_DELIVERY
+  ONLINE
+}
+
+enum OnlinePaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUND_REQUIRED
+}
+
+model OnlineOrder {
+  id               String                @id @default(cuid())
+  companyId        String
+  company          Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customerId       String?
+  customer         Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  orderNumber      String
+  trackingToken    String                @unique
+  status           OnlineOrderStatus     @default(RECEIVED)
+  deliveryType     OnlineDeliveryType    @default(PICKUP)
+  customerName     String
+  customerPhone    String
+  customerEmail    String?
+  deliveryAddress  String?
+  notes            String?
+  privacyAccepted  Boolean               @default(true)
+  paymentMode      OnlinePaymentMode     @default(ON_DELIVERY)
+  paymentStatus    OnlinePaymentStatus   @default(PENDING)
+  paymentProvider  String?               // ON_DELIVERY | SIMULATED | STRIPE_TEST
+  paymentSessionId String?
+  paymentReference String?
+  paidAt           DateTime?
+  cancelReason     String?
+  cancelledAt      DateTime?
+  subtotal         Decimal               @db.Decimal(12, 2)
+  taxBaseTotal     Decimal               @db.Decimal(12, 2)
+  taxTotal         Decimal               @db.Decimal(12, 2)
+  total            Decimal               @db.Decimal(12, 2)
+  convertedSaleId  String?               @unique
+  convertedSale    Sale?                 @relation(fields: [convertedSaleId], references: [id], onDelete: SetNull)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  items            OnlineOrderItem[]
+  webhookEvents    PaymentWebhookEvent[]
+
+  @@unique([companyId, orderNumber])
+  @@index([companyId, status, createdAt])
+  @@index([companyId, customerId])
+  @@index([paymentSessionId])
+}
+
+model OnlineOrderItem {
+  id          String      @id @default(cuid())
+  orderId     String
+  order       OnlineOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName String
+  productSku  String
+  productType ProductType @default(PRODUCT)
+  quantity    Int
+  unitPrice   Decimal     @db.Decimal(12, 2)
+  taxRate     Float
+  netTotal    Decimal     @db.Decimal(12, 2)
+  taxBase     Decimal     @db.Decimal(12, 2)
+  taxAmount   Decimal     @db.Decimal(12, 2)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model PaymentWebhookEvent {
+  id          String       @id @default(cuid())
+  provider    String       // STRIPE_TEST | SIMULATED
+  eventId     String       @unique
+  eventType   String
+  orderId     String?
+  order       OnlineOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  payload     Json?
+  processedAt DateTime     @default(now())
+
+  @@index([orderId])
+}
+
+// ==============================================================================
+// Inteligencia Artificial Personal por Usuario (Bloque 10: HU-18)
+// ==============================================================================
+
+enum AIMode {
+  SIMULATED
+  REAL
+}
+
+model UserAISettings {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode              AIMode    @default(SIMULATED)
+  model             String    @default("gemini-2.5-flash")
+  encryptedKey      String?
+  iv                String?
+  authTag           String?
+  keyVersion        String?
+  keyLast4          String?
+  keyUpdatedAt      DateTime?
+  lastVerifiedAt    DateTime?
+  lastVerifyStatus  String?
+  lastVerifyMessage String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+// ==============================================================================
+// Asistente Empresarial: Conversaciones y Observabilidad (Bloque 11: HU-19 / HU-20)
+// ==============================================================================
+
+model AIConversation {
+  id              String             @id @default(cuid())
+  companyId       String
+  company         Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  messages        AIMessage[]
+  interactionLogs AIInteractionLog[]
+
+  @@index([companyId, userId, updatedAt])
+}
+
+model AIMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  conversation   AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String         // USER | ASSISTANT
+  content        String
+  mode           String?        // SIMULATED | REAL
+  model          String?
+  traceId        String?
+  isRefusal      Boolean        @default(false)
+  refusalReason  String?        // WRITE_BLOCKED | PERMISSION_DENIED | INJECTION_DEFENDED | LOOP_LIMIT
+  toolsUsed      Json?          // [{ name, label, durationMs, rowCount, status }]
+  createdAt      DateTime       @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model AIInteractionLog {
+  id               String          @id @default(cuid())
+  traceId          String          @unique
+  companyId        String
+  company          Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId   String?
+  conversation     AIConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  mode             String          // SIMULATED | REAL
+  provider         String          // SimulatedProvider | GeminiProvider
+  model            String?
+  userRole         String
+  promptLength     Int
+  toolsUsed        Json            // [{ name, durationMs, rowCount, status }]
+  toolCallCount    Int             @default(0)
+  promptTokens     Int             @default(0)
+  completionTokens Int             @default(0)
+  totalTokens      Int             @default(0)
+  latencyMs        Int
+  status           String          // SUCCESS | REFUSED | RATE_LIMITED | ERROR
+  errorCode        String?
+  errorMessage     String?
+  createdAt        DateTime        @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([userId, createdAt])
+  @@index([companyId, userId, createdAt])
+}

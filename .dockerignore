@@ -1,0 +1,22 @@
+# Excluir siempre secretos, datos locales y artefactos de desarrollo del contexto Docker
+.git
+.gitignore
+node_modules
+.next
+.next-test
+out
+.postgres
+storage
+test-results
+playwright-report
+blob-report
+coverage
+.env
+.env.*
+!.env.example
+*.log
+*.sql
+*.dump
+*.tsbuildinfo
+docs/*.zip
+README.md
