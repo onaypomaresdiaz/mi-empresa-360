@@ -34,7 +34,7 @@ Plataforma SaaS multiempresa de gestión integral para pequeños y medianos nego
 ### 1. Clonar e instalar dependencias
 
 ```bash
-git clone <URL_DEL_REPOSITORIO> mi-empresa-360
+git clone https://github.com/onaypomaresdiaz/mi-empresa-360.git
 cd mi-empresa-360
 npm install
 ```
